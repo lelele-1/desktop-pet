@@ -1,0 +1,25 @@
+{
+  "name": "desktop-pet-ai-assistant",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "tauri:dev": "tauri dev",
+    "web:dev": "vite --host 127.0.0.1",
+    "web:build": "vite build",
+    "sidecar:dev": "node --no-warnings sidecar/src/server.mjs",
+    "db:migrate": "node --no-warnings sidecar/scripts/migrate.mjs",
+    "test": "node --no-warnings sidecar/scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}

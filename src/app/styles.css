@@ -1,0 +1,223 @@
+:root {
+  color-scheme: light;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  background: transparent;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+button {
+  font: inherit;
+}
+
+.desktop-pet-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+
+.pet {
+  position: absolute;
+  left: 38px;
+  bottom: 16px;
+  width: 136px;
+  height: 176px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  cursor: grab;
+  animation: pet-breathe 2.8s ease-in-out infinite;
+  touch-action: none;
+}
+
+.pet:active {
+  cursor: grabbing;
+}
+
+.pet * {
+  pointer-events: none;
+}
+
+.pet__ear {
+  position: absolute;
+  top: 12px;
+  width: 42px;
+  height: 54px;
+  border-radius: 70% 70% 45% 45%;
+  background: linear-gradient(160deg, #ffcf79, #f59f47);
+  transform-origin: bottom center;
+}
+
+.pet__ear--left {
+  left: 18px;
+  transform: rotate(-24deg);
+}
+
+.pet__ear--right {
+  right: 18px;
+  transform: rotate(24deg);
+}
+
+.pet__face {
+  position: absolute;
+  top: 34px;
+  left: 16px;
+  width: 104px;
+  height: 92px;
+  border-radius: 48% 48% 44% 44%;
+  background: radial-gradient(circle at 38% 34%, #fff7e8 0 10%, transparent 11%),
+    linear-gradient(180deg, #ffd88a, #f4a857);
+}
+
+.pet__eye {
+  position: absolute;
+  top: 39px;
+  width: 12px;
+  height: 16px;
+  border-radius: 50%;
+  background: #3f2b22;
+  animation: pet-blink 5s infinite;
+}
+
+.pet__eye--left {
+  left: 31px;
+}
+
+.pet__eye--right {
+  right: 31px;
+}
+
+.pet__mouth {
+  position: absolute;
+  left: 56px;
+  top: 60px;
+  width: 18px;
+  height: 10px;
+  border-bottom: 3px solid #74412d;
+  border-radius: 0 0 18px 18px;
+  transform: translateX(-50%);
+}
+
+.pet__body {
+  position: absolute;
+  left: 25px;
+  bottom: 14px;
+  width: 86px;
+  height: 78px;
+  border-radius: 48% 48% 38% 38%;
+  background: linear-gradient(180deg, #ffc56f, #ee9448);
+}
+
+.pet__paw {
+  position: absolute;
+  bottom: 4px;
+  width: 24px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff2dc;
+}
+
+.pet__paw--left {
+  left: 13px;
+}
+
+.pet__paw--right {
+  right: 13px;
+}
+
+.pet__shadow {
+  position: absolute;
+  left: 30px;
+  bottom: 0;
+  width: 78px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(85, 58, 30, 0.18);
+  filter: blur(2px);
+}
+
+.pet--thinking .pet__mouth {
+  width: 8px;
+  height: 8px;
+  border: 3px solid #74412d;
+  border-radius: 50%;
+}
+
+.pet--error .pet__face {
+  background: linear-gradient(180deg, #ffd2d2, #f2907e);
+}
+
+.debug-bubble {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  max-width: 188px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 16px;
+  color: #4b321d;
+  background: rgba(255, 249, 236, 0.94);
+  box-shadow: 0 8px 24px rgba(82, 56, 27, 0.18);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pet-bubble {
+  position: absolute;
+  left: 20px;
+  top: 8px;
+  max-width: 180px;
+  box-sizing: border-box;
+  padding: 8px 11px;
+  border-radius: 16px 16px 16px 6px;
+  color: #4b321d;
+  background: rgba(255, 249, 236, 0.94);
+  box-shadow: 0 8px 24px rgba(82, 56, 27, 0.14);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.debug-bubble strong,
+.debug-bubble span,
+.debug-bubble small {
+  display: block;
+}
+
+.debug-bubble small {
+  margin-top: 4px;
+  color: #9b4339;
+  word-break: break-word;
+}
+
+@keyframes pet-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.018);
+  }
+}
+
+@keyframes pet-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
