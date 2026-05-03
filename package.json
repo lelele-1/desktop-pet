@@ -10,7 +10,10 @@
     "web:build": "vite build",
     "sidecar:dev": "node --no-warnings sidecar/src/server.mjs",
     "db:migrate": "node --no-warnings sidecar/scripts/migrate.mjs",
-    "test": "node --no-warnings sidecar/scripts/smoke-test.mjs"
+    "test": "node --no-warnings sidecar/scripts/smoke-test.mjs",
+    "lint": "node scripts/lint.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "build": "vite build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

@@ -13,8 +13,8 @@
     "windows": [
       {
         "title": "Desktop Pet",
-        "width": 220,
-        "height": 240,
+        "width": 360,
+        "height": 360,
         "resizable": false,
         "fullscreen": false,
         "decorations": false,
@@ -35,4 +35,3 @@
     "icon": []
   }
 }
-

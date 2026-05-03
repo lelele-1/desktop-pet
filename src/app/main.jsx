@@ -1,138 +1,63 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { listen } from '@tauri-apps/api/event';
 import './styles.css';
 
 const isTauri = typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__);
-
-function App() {
-  const [health, setHealth] = useState(null);
-  const [debugVisible, setDebugVisible] = useState(false);
-  const [petState, setPetState] = useState('idle');
-  const [bubble, setBubble] = useState('');
-  const dragRef = useRef(null);
-
-  const refreshHealth = useCallback(async () => {
-    setPetState('thinking');
-    try {
-      const result = isTauri
-        ? await invoke('sidecar_health')
-        : await fetch('http://127.0.0.1:43117/health').then((res) => res.json());
-      setHealth(result);
-      setPetState(result?.ok ? 'idle' : 'error');
-    } catch (error) {
-      setHealth({ ok: false, error: error?.message ?? String(error) });
-      setPetState('error');
-    }
-  }, []);
-
-  useEffect(() => {
-    refreshHealth();
-  }, [refreshHealth]);
-
-  const clampWindow = useCallback(() => {
-    if (!isTauri) return;
-    invoke('clamp_pet_window').catch(() => {});
-  }, []);
-
-  const beginPetPointer = useCallback((event) => {
-    if (!isTauri || event.button !== 0) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    dragRef.current = {
-      pointerId: event.pointerId,
-      downClientX: event.clientX,
-      downClientY: event.clientY,
-      draggingStarted: false
-    };
-  }, []);
-
-  const movePetPointer = useCallback(async (event) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-
-    const distance = Math.hypot(event.clientX - drag.downClientX, event.clientY - drag.downClientY);
-    if (drag.draggingStarted || distance < 8) return;
-
-    drag.draggingStarted = true;
-    try {
-      await getCurrentWindow().startDragging();
-      window.setTimeout(clampWindow, 80);
-    } catch {
-      setBubble('拖动暂时不可用');
-      window.setTimeout(() => setBubble(''), 1600);
-    }
-  }, [clampWindow]);
-
-  const endPetPointer = useCallback((event) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-    if (drag.draggingStarted) {
-      event.preventDefault();
-      clampWindow();
-    }
-  }, [clampWindow]);
-
-  const checkByDoubleClick = useCallback(async (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    setBubble('正在检查后台状态…');
-    await refreshHealth();
-    setBubble('后台状态已更新');
-    window.setTimeout(() => setBubble(''), 1800);
-  }, [refreshHealth]);
-
-  return (
-    <main className="desktop-pet-stage" onPointerUp={clampWindow} onPointerCancel={clampWindow}>
-      {bubble && <div className="pet-bubble">{bubble}</div>}
-
-      {debugVisible && (
-        <section className="debug-bubble" role="status">
-          <strong>调试状态</strong>
-          <span>{health?.ok ? 'sidecar / SQLite / agent 已就绪' : '后台未连接'}</span>
-          {health?.error && <small>{health.error}</small>}
-        </section>
-      )}
-
-      <div
-        className={`pet pet--${petState}`}
-        role="button"
-        tabIndex={0}
-        aria-label="桌宠"
-        title="右键查看调试状态，拖动我可以移动位置"
-        onPointerDown={beginPetPointer}
-        onPointerMove={movePetPointer}
-        onPointerUp={endPetPointer}
-        onPointerCancel={endPetPointer}
-        onClick={(event) => {
-          if (event.detail === 1) {
-            event.preventDefault();
-          }
-        }}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          setDebugVisible((visible) => !visible);
-          if (!debugVisible) refreshHealth();
-        }}
-        onDoubleClick={checkByDoubleClick}
-      >
-        <span className="pet__ear pet__ear--left" />
-        <span className="pet__ear pet__ear--right" />
-        <span className="pet__face">
-          <span className="pet__eye pet__eye--left" />
-          <span className="pet__eye pet__eye--right" />
-          <span className="pet__mouth" />
-        </span>
-        <span className="pet__body">
-          <span className="pet__paw pet__paw--left" />
-          <span className="pet__paw pet__paw--right" />
-        </span>
-        <span className="pet__shadow" />
-      </div>
-    </main>
-  );
+const T = {
+  ready: 'sidecar / SQLite / agent \u5df2\u5c31\u7eea', offline: '\u540e\u53f0\u672a\u8fde\u63a5', shortcuts: '\u5feb\u6377\u952e\uff1a',
+  command: '\u5feb\u901f\u547d\u4ee4', inputCommand: '\u8f93\u5165\u547d\u4ee4', settings: '\u8bbe\u7f6e', summary: '\u4eca\u65e5\u603b\u7ed3', pause: '\u6682\u505c\u63d0\u9192', resume: '\u6062\u590d\u63d0\u9192', testReminder: '\u6d4b\u8bd5\u63d0\u9192', debug: '\u8c03\u8bd5\u72b6\u6001',
+  needConfirm: '\u9700\u8981\u786e\u8ba4', openUrl: '\u6253\u5f00\u7f51\u9875', openLocal: '\u6253\u5f00\u672c\u5730\u9879\u76ee', confirmOpen: '\u786e\u8ba4\u6253\u5f00', cancel: '\u53d6\u6d88', send: '\u53d1\u9001', agentEvents: '\u6267\u884c\u8fc7\u7a0b',
+  placeholder: '\u4f8b\u5982\uff1a\u627e\u6587\u4ef6 m1\u3001\u6253\u5f00\u7f51\u9875 https://example.com\u3001\u4eca\u65e5\u603b\u7ed3',
+  foundPrefix: '\u627e\u5230', foundSuffix: '\u4e2a\u5019\u9009', modelStatus: '\u6a21\u578b\u72b6\u6001', baseUrl: '\u63a5\u53e3 URL', modelName: '\u6a21\u578b\u540d\u79f0', apiKey: 'API Key', apiKeyPlaceholder: '\u5df2\u914d\u7f6e\uff0c\u7559\u7a7a\u8868\u793a\u4e0d\u4fee\u6539', apiKeyHelp: '\u4fdd\u5b58\u540e\u4e0d\u4f1a\u660e\u6587\u56de\u663e\u5bc6\u94a5\u3002', keyReady: '\u5df2\u914d\u7f6e', keyMissing: '\u672a\u914d\u7f6e', interval: '\u63d0\u9192\u95f4\u9694\uff08\u5206\u949f\uff09', activity: '\u6d3b\u52a8\u8bb0\u5f55', shortcutsEnabled: '\u5feb\u6377\u952e\u542f\u7528', roots: '\u6587\u4ef6\u641c\u7d22\u76ee\u5f55', save: '\u4fdd\u5b58',
+  shortcutHelp: '\u5feb\u6377\u952e\uff1aCtrl+Space \u547d\u4ee4\uff1bCtrl+Shift/Alt+P \u663e\u793a/\u9690\u85cf\uff1bCtrl+Shift/Alt+R \u6682\u505c\u63d0\u9192\uff1bCtrl+Alt/Shift+Y \u4eca\u65e5\u603b\u7ed3\u3002',
+  noSummary: '\u4eca\u5929\u8fd8\u6ca1\u6709\u751f\u6210\u603b\u7ed3\u3002', refreshSummary: '\u751f\u6210/\u5237\u65b0\u603b\u7ed3', todayEvents: '\u4eca\u5929\u4e8b\u4ef6', petTitle: '\u53f3\u952e\u6253\u5f00\u83dc\u5355\uff0c\u62d6\u52a8\u6211\u53ef\u4ee5\u79fb\u52a8\u4f4d\u7f6e',
+  paused: '\u5df2\u6682\u505c\u4f11\u606f\u63d0\u9192', resumed: '\u5df2\u6062\u590d\u4f11\u606f\u63d0\u9192', rest: '\u8be5\u4f11\u606f\u4e00\u4e0b\u5566\uff0c\u7ad9\u8d77\u6765\u6d3b\u52a8\u4e24\u5206\u949f\u3002', dragFail: '\u62d6\u52a8\u6682\u65f6\u4e0d\u53ef\u7528', checking: '\u6b63\u5728\u68c0\u67e5\u540e\u53f0\u72b6\u6001\u2026', updated: '\u540e\u53f0\u72b6\u6001\u5df2\u66f4\u65b0', done: '\u5df2\u5b8c\u6210', generated: '\u4eca\u65e5\u603b\u7ed3\u5df2\u751f\u6210', opened: '\u5df2\u6267\u884c\u6253\u5f00\u64cd\u4f5c', saved: '\u8bbe\u7f6e\u5df2\u4fdd\u5b58', copy: '\u590d\u5236', copied: '\u5df2\u590d\u5236'
+};
+const defaultSettings = { model:{provider:'openai-compatible',base_url:'',model:'',api_key:'',api_key_configured:false,api_key_masked:''}, reminder:{enabled:true,paused:false,interval_minutes:50,idle_reset_minutes:5}, privacy:{activity_recording:true,window_title_recording:true}, file_search:{roots:[]}, shortcuts:{command:'Ctrl+Space',toggle_pet:'Ctrl+Shift+P',toggle_reminder:'Ctrl+Shift+R',today_summary:'Ctrl+Alt+Y',enabled:true} };
+async function sidecarGet(path){ if(isTauri) return invoke('sidecar_get',{path}); return fetch(`http://127.0.0.1:43117${path}`).then(r=>r.json()); }
+async function sidecarPost(path,body){ if(isTauri) return invoke('sidecar_post',{path,body}); return fetch(`http://127.0.0.1:43117${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body??{})}).then(r=>r.json()); }
+function App(){
+  const [health,setHealth]=useState(null),[settings,setSettings]=useState(defaultSettings),[settingsDraft,setSettingsDraft]=useState(defaultSettings),[debugVisible,setDebugVisible]=useState(false),[contextVisible,setContextVisible]=useState(false),[panel,setPanel]=useState(null),[petState,setPetState]=useState('idle'),[bubble,setBubble]=useState(''),[bubbleCopied,setBubbleCopied]=useState(false),[petVisible,setPetVisible]=useState(true),[command,setCommand]=useState(''),[commandResult,setCommandResult]=useState(null),[pendingAction,setPendingAction]=useState(null),[summary,setSummary]=useState(null),[events,setEvents]=useState([]),[reminderPaused,setReminderPaused]=useState(false);
+  const lastActivityRef=useRef(Date.now()),lastReminderRef=useRef(Date.now()),lastWindowRef=useRef('');
+  const showBubble=useCallback((message,state='idle',timeout=2200)=>{setPetState(state);setBubble(message);setBubbleCopied(false);if(timeout) window.setTimeout(()=>setBubble(''),timeout);},[]);
+  const copyBubble=useCallback(async(event)=>{event?.stopPropagation();const text=String(bubble??'');if(!text)return;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);else{const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();}setBubbleCopied(true);window.setTimeout(()=>setBubbleCopied(false),1200);}catch{setBubbleCopied(false);}},[bubble]);
+  const refreshHealth=useCallback(async()=>{setPetState('thinking');try{const result=isTauri?await invoke('sidecar_health'):await sidecarGet('/health');setHealth(result);if(result?.settings){setSettings(result.settings);setSettingsDraft(result.settings);setReminderPaused(Boolean(result.settings.reminder?.paused));}setPetState(result?.ok?'idle':'error');return result;}catch(error){setHealth({ok:false,error:error?.message??String(error)});setPetState('error');return null;}},[]);
+  const refreshToday=useCallback(async()=>{const [er,sr]=await Promise.all([sidecarGet('/events/today'),sidecarGet('/summary/today')]);if(er?.ok)setEvents(er.events??[]);if(sr?.ok)setSummary(sr.summary);},[]);
+  useEffect(()=>{refreshHealth();refreshToday();},[refreshHealth,refreshToday]);
+  const clampWindow=useCallback(()=>{if(isTauri)invoke('clamp_pet_window').catch(()=>{});},[]);
+  const openCommandPanel=useCallback(()=>{setPetVisible(true);setContextVisible(false);setPanel('command');setCommandResult(null);window.setTimeout(()=>document.querySelector('.command-input')?.focus(),60);},[]);
+  const openSummaryPanel=useCallback(async()=>{setPetVisible(true);setContextVisible(false);setPanel('summary');await refreshToday();},[refreshToday]);
+  const toggleReminder=useCallback(async()=>{const nextPaused=!reminderPaused;const next={...settings,reminder:{...settings.reminder,paused:nextPaused}};setReminderPaused(nextPaused);setSettings(next);await sidecarPost('/settings',{settings:next});await sidecarPost('/events',{event:{type:'reminder',source:'user',title:nextPaused?'reminder paused':'reminder resumed'}});showBubble(nextPaused?T.paused:T.resumed,nextPaused?'idle':'reminding');},[reminderPaused,settings,showBubble]);
+  const testReminder=useCallback(async()=>{showBubble(T.rest,'reminding',6000);await sidecarPost('/events',{event:{type:'reminder',source:'user',title:'test reminder triggered'}});setContextVisible(false);},[showBubble]);
+  const handleNativeAction=useCallback((payload)=>{if(payload==='command')openCommandPanel();if(payload==='settings'){setPetVisible(true);setPanel('settings');setSettingsDraft(settings);}if(payload==='toggle_pet')setPetVisible(v=>!v);if(payload==='toggle_reminder')toggleReminder();if(payload==='today_summary')openSummaryPanel();if(payload==='test_reminder')testReminder();if(payload==='debug')setDebugVisible(v=>!v);},[openCommandPanel,openSummaryPanel,settings,toggleReminder,testReminder]);
+  useEffect(()=>{if(!isTauri)return;let unlistenShortcut;let unlistenMenu;listen('pet-shortcut',(event)=>{if(settings.shortcuts?.enabled===false)return;handleNativeAction(event.payload);}).then(fn=>{unlistenShortcut=fn;});listen('pet-menu-event',(event)=>{handleNativeAction(event.payload);}).then(fn=>{unlistenMenu=fn;});return()=>{unlistenShortcut?.();unlistenMenu?.();};},[handleNativeAction,settings.shortcuts?.enabled]);
+  useEffect(()=>{const onKey=(event)=>{lastActivityRef.current=Date.now();if(event.ctrlKey&&event.code==='Space'){event.preventDefault();openCommandPanel();}if(event.ctrlKey&&(event.shiftKey||event.altKey)&&event.code==='KeyP')setPetVisible(v=>!v);if(event.ctrlKey&&(event.shiftKey||event.altKey)&&event.code==='KeyR')toggleReminder();if(event.ctrlKey&&(event.shiftKey||event.altKey)&&(event.code==='KeyY'||event.code==='KeyS'))openSummaryPanel();if(event.key==='Escape'){setPanel(null);setContextVisible(false);setDebugVisible(false);}};const onActivity=()=>{lastActivityRef.current=Date.now();};window.addEventListener('keydown',onKey);window.addEventListener('pointermove',onActivity);window.addEventListener('pointerdown',onActivity);return()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('pointermove',onActivity);window.removeEventListener('pointerdown',onActivity);};},[openCommandPanel,openSummaryPanel,toggleReminder]);
+  useEffect(()=>{const timer=window.setInterval(async()=>{const reminder=settings.reminder??defaultSettings.reminder;if(!reminder.enabled||reminderPaused)return;const now=Date.now();if(now-lastActivityRef.current>(reminder.idle_reset_minutes??5)*60000){lastReminderRef.current=now;return;}if(now-lastReminderRef.current>(reminder.interval_minutes??50)*60000){lastReminderRef.current=now;showBubble(T.rest,'reminding',6000);await sidecarPost('/events',{event:{type:'reminder',source:'system',title:'rest reminder triggered'}});}},10000);return()=>window.clearInterval(timer);},[settings.reminder,reminderPaused,showBubble]);
+  useEffect(()=>{if(!isTauri||settings.privacy?.activity_recording===false||settings.privacy?.window_title_recording===false)return;const timer=window.setInterval(async()=>{try{const active=await invoke('get_active_window');const key=`${active.app??''}:${active.title??''}`;if(!active.title||key===lastWindowRef.current)return;lastWindowRef.current=key;await sidecarPost('/events',{event:{type:'window',source:'system',title:active.title,metadata:active}});}catch{}},60000);return()=>window.clearInterval(timer);},[settings.privacy?.activity_recording,settings.privacy?.window_title_recording]);
+  const checkByDoubleClick=useCallback(async(event)=>{event.preventDefault();event.stopPropagation();showBubble(T.checking,'thinking',0);const result=await refreshHealth();showBubble(result?.ok?T.updated:T.offline,result?.ok?'idle':'error');},[refreshHealth,showBubble]);
+  const submitCommand=useCallback(async(event)=>{event?.preventDefault();setPetState('thinking');const result=await sidecarPost('/agent/command',{input:command});setCommandResult(result);if(result.kind==='reply'||result.kind==='reminder'){showBubble(result.text??T.done,result.state==='error'?'error':result.kind==='reminder'?'reminding':'idle',5200);setPanel(null);setCommand('');}if(result.kind==='file_search')showBubble(result.text??T.done,'idle',2600);if(result.kind==='summary'){setSummary(result.summary);setPanel('summary');showBubble(T.generated);}if(result.kind==='confirmation')setPendingAction(result.action);setPetState(result.state==='error'?'error':'idle');refreshToday();},[command,refreshToday,showBubble]);
+  const generateSummary=useCallback(async()=>{setPetState('thinking');const result=await sidecarPost('/summary/generate',{});if(result.ok){setSummary(result.summary);showBubble(T.generated);}setPetState('idle');refreshToday();},[refreshToday,showBubble]);
+  const confirmAction=useCallback(async()=>{if(!pendingAction)return;const kind=pendingAction.type==='open_url'?'url':pendingAction.type==='open_folder'?'folder':'file';await invoke('open_target',{kind,target:pendingAction.target});await sidecarPost('/events',{event:{type:'tool',source:'tool',title:`${pendingAction.type}: ${pendingAction.target}`}});showBubble(T.opened);setPendingAction(null);refreshToday();},[pendingAction,refreshToday,showBubble]);
+  const saveSettings=useCallback(async()=>{const result=await sidecarPost('/settings',{settings:settingsDraft});if(result.ok){setSettings(result.settings);setReminderPaused(Boolean(result.settings.reminder?.paused));showBubble(T.saved);setPanel(null);}},[settingsDraft,showBubble]);
+  const rootsText=(settingsDraft.file_search?.roots??[]).join('; ');
+  return <main className={`desktop-pet-stage ${petVisible?'':'desktop-pet-stage--hidden'}`} onPointerUp={clampWindow} onPointerCancel={clampWindow}>{bubble&&petVisible&&<div className="pet-bubble"><span className="pet-bubble__content">{bubble}</span><button className="pet-bubble__copy" type="button" onClick={copyBubble}>{bubbleCopied?T.copied:T.copy}</button></div>}{pendingAction&&petVisible&&<section className="floating-panel confirm-panel"><strong>{T.needConfirm}</strong><p>{pendingAction.type==='open_url'?T.openUrl:T.openLocal}</p><small>{pendingAction.target}</small><div className="panel-actions"><button onClick={confirmAction}>{T.confirmOpen}</button><button onClick={()=>setPendingAction(null)}>{T.cancel}</button></div></section>}{contextVisible&&petVisible&&<section className="floating-panel context-panel"><button onClick={openCommandPanel}><span>⌘</span><strong>{T.command}</strong></button><button onClick={()=>{setPanel('settings');setSettingsDraft(settings);setContextVisible(false);}}><span>⚙</span><strong>{T.settings}</strong></button><button onClick={openSummaryPanel}><span>✦</span><strong>{T.summary}</strong></button><button onClick={toggleReminder}><span>☕</span><strong>{reminderPaused?T.resume:T.pause}</strong></button><button onClick={testReminder}><span>⏰</span><strong>{T.testReminder}</strong></button><button onClick={()=>{setDebugVisible(v=>!v);setContextVisible(false);}}><span>·</span><strong>{T.debug}</strong></button></section>}{debugVisible&&petVisible&&<section className="debug-bubble" role="status"><strong>{T.debug}</strong><span>{health?.ok?T.ready:T.offline}</span><span>{T.shortcuts}{settings.shortcuts?.command} / {settings.shortcuts?.today_summary}</span>{health?.error&&<small>{health.error}</small>}</section>}{panel==='command'&&petVisible&&<section className="floating-panel command-panel"><div className="panel-head"><strong>{T.inputCommand}</strong><button onClick={()=>setPanel(null)}>x</button></div><form onSubmit={submitCommand}><input className="command-input" value={command} onChange={e=>setCommand(e.target.value)} placeholder={T.placeholder}/><button type="submit">{T.send}</button></form>{commandResult?.kind==='file_search'&&<div className="result-list"><strong>{T.foundPrefix} {commandResult.results?.length??0} {T.foundSuffix}</strong>{(commandResult.results??[]).map(item=><button key={item.path} onClick={()=>setPendingAction({type:item.kind==='folder'?'open_folder':'open_file',target:item.path})}><span>{item.name}</span><small>{item.path}</small></button>)}</div>}{commandResult?.kind==='reply'&&<p className="panel-text">{commandResult.text}</p>}{commandResult?.events?.length>0&&<details className="agent-events"><summary>{T.agentEvents}</summary>{commandResult.events.map(event=><small key={event.id}>{event.title||event.type}{event.content?<>{': '}{event.content}</>:''}</small>)}</details>}</section>}{panel==='settings'&&petVisible&&<section className="floating-panel settings-panel"><div className="panel-head"><strong>{T.settings}</strong><button onClick={()=>setPanel(null)}>x</button></div><label>{T.modelStatus}<input readOnly value={`${settingsDraft.model?.provider??''} / API Key ${settingsDraft.model?.api_key_configured?T.keyReady:T.keyMissing}`}/></label><label>{T.baseUrl}<input value={settingsDraft.model?.base_url??''} placeholder="https://api.openai.com/v1" onChange={e=>setSettingsDraft(d=>({...d,model:{...d.model,base_url:e.target.value}}))}/></label><label>{T.modelName}<input value={settingsDraft.model?.model??''} placeholder="gpt-4o-mini" onChange={e=>setSettingsDraft(d=>({...d,model:{...d.model,model:e.target.value}}))}/></label><label>{T.apiKey}<input type="password" autoComplete="off" value={settingsDraft.model?.api_key??''} placeholder={settingsDraft.model?.api_key_configured?T.apiKeyPlaceholder:''} onChange={e=>setSettingsDraft(d=>({...d,model:{...d.model,api_key:e.target.value}}))}/></label><small>{settingsDraft.model?.api_key_configured?`${T.apiKeyHelp} ${settingsDraft.model?.api_key_masked??''}`:T.apiKeyHelp}</small><label>{T.interval}<input type="number" min="1" value={settingsDraft.reminder?.interval_minutes??50} onChange={e=>setSettingsDraft(d=>({...d,reminder:{...d.reminder,interval_minutes:Number(e.target.value)}}))}/></label><label className="check-row"><input type="checkbox" checked={settingsDraft.privacy?.activity_recording!==false} onChange={e=>setSettingsDraft(d=>({...d,privacy:{...d.privacy,activity_recording:e.target.checked}}))}/>{T.activity}</label><label className="check-row"><input type="checkbox" checked={settingsDraft.shortcuts?.enabled!==false} onChange={e=>setSettingsDraft(d=>({...d,shortcuts:{...d.shortcuts,enabled:e.target.checked}}))}/>{T.shortcutsEnabled}</label><label>{T.roots}<textarea value={rootsText} onChange={e=>setSettingsDraft(d=>({...d,file_search:{...d.file_search,roots:e.target.value.split(';').map(item=>item.trim()).filter(Boolean)}}))}/></label><small>{T.shortcutHelp}</small><div className="panel-actions"><button onClick={saveSettings}>{T.save}</button></div></section>}{panel==='summary'&&petVisible&&<section className="floating-panel summary-panel"><div className="panel-head"><strong>{T.summary}</strong><button onClick={()=>setPanel(null)}>x</button></div>{summary?<pre>{summary.text}</pre>:<p>{T.noSummary}</p>}{summary?.highlights?.length>0&&<ul>{summary.highlights.map((item,index)=><li key={`${item}-${index}`}>{item}</li>)}</ul>}<div className="panel-actions"><button onClick={generateSummary}>{T.refreshSummary}</button></div><details><summary>{T.todayEvents}({events.length})</summary>{events.slice(0,12).map(event=><small key={event.id}>{event.title}</small>)}</details></section>}{petVisible&&<div className={`pet pet--${petState}`} role="button" tabIndex={0} aria-label="desktop pet" title={T.petTitle} onMouseDown={e=>{if(e.button===0&&e.detail===1)invoke('start_pet_drag').catch(()=>showBubble(T.dragFail,'error'));}} onClick={e=>{if(e.detail===1)e.preventDefault();}} onContextMenu={e=>{e.preventDefault();setContextVisible(v=>!v);}} onDoubleClick={checkByDoubleClick}><span className="pet__ear pet__ear--left"/><span className="pet__ear pet__ear--right"/><span className="pet__face"><span className="pet__eye pet__eye--left"/><span className="pet__eye pet__eye--right"/><span className="pet__mouth"/></span><span className="pet__body"><span className="pet__paw pet__paw--left"/><span className="pet__paw pet__paw--right"/></span><span className="pet__shadow"/></div>}</main>;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+function MenuApp(){
+  const items=[
+    ['command',T.command,'⌘'],
+    ['settings',T.settings,'⚙'],
+    ['today_summary',T.summary,'✦'],
+    ['toggle_reminder',`${T.pause}/${T.resume}`,'☕'],
+    ['test_reminder',T.testReminder,'⏰'],
+    ['debug',T.debug,'·']
+  ];
+  const act=(action)=>invoke('pet_menu_action',{action}).catch(()=>{});
+  useEffect(()=>{const onKey=(event)=>{if(event.key==='Escape')invoke('hide_pet_menu').catch(()=>{});};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[]);
+  return <main className="menu-window"><section className="pretty-menu">{items.map(([action,label,icon])=><button key={action} onClick={()=>act(action)}><span>{icon}</span><strong>{label}</strong></button>)}</section></main>;
+}
+
+const params=new URLSearchParams(window.location.search);
+createRoot(document.getElementById('root')).render(params.get('window')==='menu'?<MenuApp/>:<App/>);

@@ -8,6 +8,10 @@ const projectRoot = resolve(fileURLToPath(new URL('../../../', import.meta.url))
 const defaultDbPath = resolve(projectRoot, '.local-data/desktop-pet.sqlite');
 const migrationsDir = resolve(projectRoot, 'sidecar/migrations');
 
+export function getProjectRoot() {
+  return projectRoot;
+}
+
 export function getDbPath() {
   return process.env.DESKTOP_PET_DB_PATH
     ? resolve(process.env.DESKTOP_PET_DB_PATH)
@@ -61,6 +65,20 @@ export function migrate(db = openDatabase()) {
   return { applied: files.length, dbPath: getDbPath() };
 }
 
+export function getSetting(db, key) {
+  const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key);
+  return row ? JSON.parse(row.value_json) : null;
+}
+
+export function setSetting(db, key, value) {
+  db.prepare(`
+    INSERT INTO settings (key, value_json, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+  `).run(key, JSON.stringify(value), new Date().toISOString());
+  return value;
+}
+
 export function recordEvent(db, event) {
   const now = new Date().toISOString();
   const row = {
@@ -94,4 +112,31 @@ export function recordEvent(db, event) {
   );
 
   return row;
+}
+
+export function getEventsForDate(db, date) {
+  return db.prepare(`
+    SELECT * FROM events
+    WHERE substr(start_at, 1, 10) = ?
+    ORDER BY start_at DESC
+    LIMIT 200
+  `).all(date).map((row) => ({
+    ...row,
+    metadata: JSON.parse(row.metadata_json || '{}')
+  }));
+}
+
+export function upsertDailySummary(db, date, summary) {
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO daily_summaries (date, summary_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(date) DO UPDATE SET summary_json = excluded.summary_json, updated_at = excluded.updated_at
+  `).run(date, JSON.stringify(summary), now, now);
+  return { date, ...summary, updated_at: now };
+}
+
+export function getDailySummary(db, date) {
+  const row = db.prepare('SELECT * FROM daily_summaries WHERE date = ?').get(date);
+  return row ? { date: row.date, ...JSON.parse(row.summary_json), updated_at: row.updated_at } : null;
 }
